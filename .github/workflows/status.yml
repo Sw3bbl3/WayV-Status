@@ -1,0 +1,54 @@
+name: WayV Status
+on:
+  push:
+    branches: [main]
+    paths: ['public/**', 'monitor/**', '.github/workflows/status.yml']
+  schedule:
+    - cron: '4,14,24,34,44,54 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: wayv-status
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - name: Read observations
+        run: |
+          git fetch --no-tags --depth=1 origin history
+          git worktree add --detach observations FETCH_HEAD
+      - name: Check public availability
+        run: node monitor/record.mjs observations/checks.json
+        env:
+          PUBLIC_API_KEY: ${{ secrets.PUBLIC_API_KEY }}
+          PUBLIC_API_ORIGIN: ${{ secrets.PUBLIC_API_ORIGIN }}
+      - name: Keep rolling history
+        working-directory: observations
+        run: |
+          git add checks.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Update service history'
+          git push origin HEAD:history
+          cp checks.json ../public/checks.json
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: public
+          retention-days: 1
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4

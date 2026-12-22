@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'"
+    />
+    <title>WayV Status</title>
+    <meta
+      name="description"
+      content="Check the current availability and recent history of WayV services."
+    />
+    <link rel="icon" href="favicon.svg" />
+    <link
+      rel="preload"
+      href="inter-latin-wght-normal.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script src="app.js" type="module"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <div class="brand">
+          <a href="https://wayvstore.com/" aria-label="WayV"
+            ><img src="wayv.svg" width="88" height="17" alt="WayV" /></a
+          ><i></i><span id="title">Status</span>
+        </div>
+        <nav>
+          <button id="lang" type="button">FR</button>
+          <button id="mode" type="button" aria-label="Change theme">
+            <svg viewBox="0 0 24 24">
+              <path d="M20.8 13A9 9 0 1 1 11 3.2 7.5 7.5 0 0 0 20.8 13Z" />
+            </svg>
+          </button>
+          <a class="visit" href="https://wayvstore.com/"
+            >wayvstore.com
+            <svg viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12" /></svg
+          ></a>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="hero" class="hero" data-state="u">
+        <div class="wave" aria-hidden="true"></div>
+        <div id="signal" aria-hidden="true"></div>
+        <h1 id="summary" role="status">Checking service status…</h1>
+        <div class="time">
+          <span id="updated"></span
+          ><button type="button" id="refresh" aria-label="Refresh status">
+            <svg viewBox="0 0 24 24">
+              <path d="M20 10a8.2 8.2 0 1 0-.9 6M20 4v6h-6" />
+            </svg>
+          </button>
+        </div>
+        <noscript
+          >JavaScript is required to view current checks. / Activez JavaScript
+          pour consulter les vérifications.</noscript
+        >
+      </section>
+      <section aria-labelledby="services">
+        <div class="sectionHead">
+          <h2 id="services">Services</h2>
+          <div id="ranges" role="group"></div>
+        </div>
+        <div class="panel" id="list"></div>
+        <div id="legend"></div>
+      </section>
+      <section aria-labelledby="history">
+        <div class="sectionHead">
+          <h2 id="history">Incident history</h2>
+          <select id="filter" aria-label="Filter services"></select>
+        </div>
+        <div id="events" class="panel" aria-live="polite"></div>
+        <p id="since"></p>
+      </section>
+    </main>
+    <footer class="wrap">
+      <span>© WayV</span
+      ><a href="https://wayvstore.com/contact/" id="contact">Contact WayV</a>
+    </footer>
+  </body>
+</html>

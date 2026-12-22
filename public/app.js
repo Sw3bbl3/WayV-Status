@@ -1,0 +1,362 @@
+import { day, valid, nowState, worst, series, incidents } from './model.mjs'
+const $ = (id) => document.getElementById(id)
+const elem = (tag, cls = '', text = '') => {
+  const e = document.createElement(tag)
+  e.className = cls
+  e.textContent = text
+  return e
+}
+const paths = {
+  site: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M3 12h18M12 3C7 7 7 17 12 21 17 17 17 7 12 3',
+  id: 'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1',
+  early:
+    'M12 2C11 9 9 11 2 12c7 1 9 3 10 10 1-7 3-9 10-10-7-1-9-3-10-10ZM19 2v5m-2.5-2.5h5M4 17v4m-2-2h4',
+  dev: 'm7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16',
+  devices:
+    'M5 4h14a1 1 0 0 1 1 1v11H4V5a1 1 0 0 1 1-1ZM4 16l-2 3a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1l-2-3',
+  check: 'm5 12 4.5 4.5L19 7',
+  warn: 'M12 5v9m0 4v.5',
+  clock: 'M12 6v6l4 2M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
+  sun: 'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5',
+  moon: 'M20.8 13A9 9 0 1 1 11 3.2 7.5 7.5 0 0 0 20.8 13Z',
+}
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  const path = document.createElementNS(svg.namespaceURI, 'path')
+  path.setAttribute('d', paths[name])
+  svg.append(path)
+  return svg
+}
+const params = new URLSearchParams(location.search)
+let fr = (params.get('lang') || navigator.language).startsWith('fr')
+let range = 1,
+  filter = -1,
+  rows = [],
+  failed = false,
+  busy = false
+const t = (en, frText) => (fr ? frText : en)
+const names = () => [
+  t('WayV Website', 'Site Web WayV'),
+  'WayV ID',
+  t('Early Access', 'Accès anticipé'),
+  t('Developer Portal', 'Portail développeur'),
+  t('Compatibility', 'Compatibilité'),
+]
+const labels = () => ({
+  o: t('Operational', 'Opérationnel'),
+  p: t('Disruption', 'Perturbation'),
+  d: t('Unavailable', 'Indisponible'),
+  u: t('Unknown', 'Inconnu'),
+  none: t('No data', 'Sans données'),
+})
+const fmt = (s, options) =>
+  new Date(s * 1000).toLocaleString(fr ? 'fr-CA' : 'en-US', {
+    timeZone: 'UTC',
+    ...options,
+  })
+const date = (s) => fmt(s, { month: 'short', day: 'numeric' })
+const time = (s) =>
+  fmt(s, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const stamp = (s) => date(s) + ' · ' + time(s) + ' UTC'
+const now = () => Math.floor(Date.now() / 1000)
+let dark = matchMedia('(prefers-color-scheme:dark)').matches
+function mode() {
+  document.documentElement.dataset.mode = dark ? 'dark' : 'light'
+  $('mode').replaceChildren(icon(dark ? 'sun' : 'moon'))
+  $('mode').title = dark
+    ? t('Light mode', 'Mode clair')
+    : t('Dark mode', 'Mode sombre')
+  $('mode').setAttribute('aria-label', $('mode').title)
+}
+$('mode').onclick = () => {
+  dark = !dark
+  mode()
+}
+$('lang').onclick = () => {
+  fr = !fr
+  params.set('lang', fr ? 'fr' : 'en')
+  history.replaceState(null, '', '?' + params)
+  render()
+}
+function graph(i, clock) {
+  const bins = series(rows, clock, range, i),
+    last = bins.length - 1
+  const graph = elem('div', 'graph')
+  const pointer = elem('input')
+  pointer.type = 'range'
+  pointer.min = '0'
+  pointer.max = last
+  pointer.value = last
+  pointer.setAttribute(
+    'aria-label',
+    names()[i] + t(' availability history', ' historique de disponibilité'),
+  )
+  const ticks = bins.map((bin) => {
+    const b = elem('b', bin.code)
+    b.dataset.state = bin.code
+    b.setAttribute('aria-hidden', 'true')
+    graph.append(b)
+    return b
+  })
+  const tip = elem('div', 'tip')
+  tip.setAttribute('aria-hidden', 'true')
+  let hit,
+    dragging = false
+  function hide() {
+    hit?.classList.remove('hit')
+    tip.classList.remove('open')
+  }
+  function show(j, visible = true) {
+    hide()
+    const bin = bins[j]
+    const when =
+      date(bin.from) +
+      (range <= 7 ? ' · ' + time(bin.from) + ' – ' + time(bin.to) : '') +
+      ' UTC'
+    const status = labels()[bin.code]
+    pointer.setAttribute('aria-valuetext', when + ', ' + status)
+    if (!visible) return
+    hit = ticks[j]
+    hit.classList.add('hit')
+    tip.replaceChildren(
+      elem('strong', '', status),
+      document.createTextNode(when),
+    )
+    tip.classList.add('open')
+    const box = graph.getBoundingClientRect()
+    const x = box.left + ((j + 0.5) * box.width) / bins.length
+    const margin = tip.offsetWidth / 2 + 10
+    tip.style.left =
+      Math.max(margin, Math.min(innerWidth - margin, x)) - box.left + 'px'
+  }
+  pointer.oninput = pointer.onfocus = () => show(+pointer.value)
+  pointer.onblur = hide
+  pointer.onkeydown = (e) => {
+    if (e.key === 'Escape') hide()
+  }
+  pointer.onpointerdown = () => {
+    dragging = true
+  }
+  pointer.onpointerup = () => {
+    dragging = false
+    show(+pointer.value)
+  }
+  pointer.onpointercancel = () => {
+    dragging = false
+    hide()
+  }
+  pointer.onpointermove = (e) => {
+    if (!dragging && e.pointerType === 'mouse')
+      show(
+        Math.max(
+          0,
+          Math.min(
+            last,
+            Math.floor((e.offsetX / pointer.clientWidth) * bins.length),
+          ),
+        ),
+      )
+  }
+  pointer.onpointerleave = () => {
+    if (!pointer.matches(':focus-visible')) hide()
+    else show(+pointer.value)
+  }
+  show(last, false)
+  graph.classList.toggle('dense', range === 90)
+  graph.append(pointer, tip)
+  return graph
+}
+function historyList(clock) {
+  const list = $('events')
+  list.replaceChildren()
+  const events = incidents(rows, clock).filter(
+    (e) => e.last >= clock - range * day && (filter === -1 || e.i === filter),
+  )
+  const observed = rows.some(
+    ([s, c]) =>
+      s >= clock - range * day &&
+      (filter === -1 ? /[^u]/.test(c) : c[filter] !== 'u'),
+  )
+  if (!events.length) {
+    const empty = elem('div', 'event')
+    empty.dataset.state = observed ? 'o' : 'u'
+    const group = elem('div')
+    group.append(
+      elem(
+        'strong',
+        '',
+        observed
+          ? t('No incidents recorded', 'Aucun incident signalé')
+          : t('No history available', 'Historique indisponible'),
+      ),
+    )
+    empty.append(icon(observed ? 'check' : 'clock'), group)
+    list.append(empty)
+  }
+  for (const e of events) {
+    const item = elem('div', 'event'),
+      desc = elem('div')
+    const end = e.end
+      ? stamp(e.end)
+      : e.missing
+        ? t('Last observed ', 'Dernier relevé ') + stamp(e.last)
+        : t('Ongoing', 'En cours')
+    desc.append(
+      elem('strong', '', names()[e.i] + ' · ' + labels()[e.state]),
+      elem('p', 'detail', stamp(e.start) + ' – ' + end),
+    )
+    item.dataset.state = e.end ? 'o' : e.missing ? 'u' : e.state
+    item.append(
+      desc,
+      elem(
+        'span',
+        'state',
+        e.end
+          ? t('Resolved', 'Résolu')
+          : e.missing
+            ? labels().u
+            : t('Ongoing', 'En cours'),
+      ),
+    )
+    list.append(item)
+  }
+  $('since').textContent = rows.length
+    ? t('Monitoring since ', 'Suivi depuis le ') +
+      fmt(rows[0][0], { month: 'long', day: 'numeric', year: 'numeric' }) +
+      t(' · Times in UTC', ' · Heures en UTC')
+    : ''
+}
+function render() {
+  const clock = now()
+  const states = failed ? 'uuuuu' : nowState(rows, clock)
+  const overall = worst(states)
+  document.documentElement.lang = fr ? 'fr' : 'en'
+  $('title').textContent = t('Status', 'État')
+  document.title = t('WayV Status', 'État des services WayV')
+  $('lang').textContent = t('FR', 'EN')
+  $('lang').title = t('Français', 'English')
+  $('contact').textContent = t('Contact WayV', 'Contacter WayV')
+  mode()
+  $('hero').dataset.state = overall
+  $('signal').replaceChildren(
+    icon(overall === 'o' ? 'check' : overall === 'u' ? 'clock' : 'warn'),
+  )
+  $('summary').textContent =
+    overall === 'o'
+      ? t('All systems operational', 'Tous les services sont opérationnels')
+      : overall === 'u'
+        ? t('Status unavailable', 'État indisponible')
+        : states === 'ddddd'
+          ? t('Services unavailable', 'Services indisponibles')
+          : t('Some services are affected', 'Certains services sont touchés')
+  $('updated').textContent = rows.length
+    ? t('Last checked ', 'Dernier relevé ') + stamp(rows.at(-1)[0])
+    : t(
+        'Couldn’t load the latest check',
+        'Impossible de charger le dernier relevé',
+      )
+  $('refresh').title = t('Refresh status', 'Actualiser')
+  $('refresh').setAttribute('aria-label', $('refresh').title)
+  $('services').textContent = 'Services'
+  $('ranges').setAttribute('aria-label', t('History period', 'Période'))
+  $('ranges').replaceChildren(
+    ...[1, 7, 30, 90].map((days) => {
+      const b = elem('button', '', days === 1 ? '24 h' : days + t(' d', ' j'))
+      b.setAttribute('aria-pressed', days === range)
+      b.setAttribute(
+        'aria-label',
+        days === 1 ? t('24 hours', '24 heures') : days + t(' days', ' jours'),
+      )
+      b.onclick = () => {
+        range = days
+        render()
+        $('ranges')
+          .querySelector('[aria-pressed=true]')
+          .focus({ preventScroll: true })
+      }
+      return b
+    }),
+  )
+  $('list').replaceChildren(
+    ...names().map((name, i) => {
+      const row = elem('div', 'row'),
+        label = elem('div', 'name'),
+        badge = elem('span', 'icon')
+      badge.append(icon(['site', 'id', 'early', 'dev', 'devices'][i]))
+      label.append(badge, document.createTextNode(name))
+      row.dataset.state = states[i]
+      row.append(
+        label,
+        graph(i, clock),
+        elem('span', 'state', labels()[states[i]]),
+      )
+      return row
+    }),
+  )
+  $('legend').replaceChildren(
+    ...['o', 'p', 'd', 'none'].map((k) => {
+      const entry = elem('span'),
+        dot = elem('i', k)
+      dot.dataset.state = k
+      entry.append(dot, document.createTextNode(labels()[k]))
+      return entry
+    }),
+  )
+  $('history').textContent = t('Incident history', 'Historique des incidents')
+  $('filter').setAttribute(
+    'aria-label',
+    t('Filter services', 'Filtrer les services'),
+  )
+  $('filter').replaceChildren(
+    ...[t('All services', 'Tous les services'), ...names()].map(
+      (name, i) => new Option(name, i - 1, false, i - 1 === filter),
+    ),
+  )
+  historyList(clock)
+}
+$('filter').onchange = (e) => {
+  filter = +e.target.value
+  historyList(now())
+}
+let previous = ''
+async function update(manual = false) {
+  if (busy) return
+  busy = true
+  if (manual) $('refresh').setAttribute('aria-busy', 'true')
+  try {
+    const res = await fetch('checks.json?m=' + Math.floor(now() / 60), {
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: AbortSignal.timeout(10000),
+    })
+    if (!res.ok) throw Error()
+    const data = await res.json()
+    if (!valid(data) || data.at(-1)[0] > now() + 300) throw Error()
+    if (!rows.length || data.at(-1)[0] >= rows.at(-1)[0]) rows = data
+    failed = false
+  } catch {
+    failed = true
+  } finally {
+    busy = false
+    $('refresh').removeAttribute('aria-busy')
+    const key = [
+      rows.at(-1)?.[0],
+      nowState(rows, now()),
+      failed,
+      Math.floor(now() / 3600),
+    ].join(':')
+    if (key !== previous || manual) render()
+    previous = key
+  }
+}
+$('refresh').onclick = () => update(true)
+mode()
+update()
+setInterval(() => {
+  if (!document.hidden) update()
+}, 60000)
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) update()
+})

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 215" preserveAspectRatio="none">
+<defs>
+<linearGradient id="a" x1="0" y1="0" x2=".75" y2=".8"><stop stop-color="#5deabb" stop-opacity=".1"/><stop offset=".6" stop-color="#73efcf"/><stop offset="1" stop-color="#09a998"/></linearGradient>
+<linearGradient id="b" x1="0" y1=".3" x2=".94" y2=".89"><stop stop-color="#fafffb"/><stop offset=".47" stop-color="#73f7c8"/><stop offset=".78" stop-color="#0fc295"/><stop offset="1" stop-color="#017c7c"/></linearGradient>
+<linearGradient id="c" x1=".43" y1="0" x2=".68" y2="1"><stop stop-color="#009d8a"/><stop offset=".5" stop-color="#24d3af"/><stop offset="1" stop-color="#90ffe3"/></linearGradient>
+<linearGradient id="d" x2="0" y2="1"><stop stop-color="#cbfff5"/><stop offset=".45" stop-color="#a3ffe6" stop-opacity=".65"/><stop offset="1" stop-color="#30bcb8" stop-opacity=".17"/></linearGradient>
+<radialGradient id="glow"><stop stop-color="#efffb9"/><stop offset="1" stop-color="#d3ffbe" stop-opacity="0"/></radialGradient>
+<path id="arc" d="M360 225C550 225 625 55 723 70S864 207 1005 14"/>
+<g id="fan" fill="none" stroke="white" stroke-width=".8"><use href="#arc"/><use href="#arc" y="5"/><use href="#arc" y="10"/><use href="#arc" y="15"/><use href="#arc" y="20"/></g>
+</defs>
+<path fill="url(#a)" opacity=".52" d="M260 165C600 256 696 185 822 17Q920-106 1020 60V240H260Z"/>
+<path fill="url(#d)" d="M370 187C754 16 697 249 928-30H1000V235H370Z"/>
+<ellipse fill="url(#glow)" rx="188" ry="165" cx="774" cy="93"/>
+<path fill="url(#a)" d="M360 225C550 225 625 55 723 70S864 207 1005 14L1010 235H360Z"/>
+<g opacity=".38"><use href="#fan"/><use href="#fan" y="25"/><use href="#fan" y="50"/><use href="#fan" y="75"/></g>
+<path fill="url(#b)" d="M278 209C513 100 710 320 892 39Q955-42 1050-32V280H278Z"/>
+<path fill="url(#d)" d="M342 235C652 112 695 331 911 30Q956-28 1035-37C919 1 883 211 716 245Z"/>
+<path fill="url(#c)" d="M579 231C761 270 811 66 1020 87V245Z"/>
+<path fill="url(#d)" d="M624 244C807 232 802 91 1040 87Q905 127 870 178T761 255Z"/>
+<path fill="url(#b)" d="M726 240C827 250 876 120 1010 160V240Z"/>
+</svg>
