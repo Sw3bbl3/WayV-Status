@@ -13,7 +13,7 @@ import {
   series,
   incidents,
   uptime,
-} from './model.mjs?v=2'
+} from './model.mjs?v=4'
 const $ = (id) => document.getElementById(id)
 const elem = (tag, cls = '', text = '') => {
   const e = document.createElement(tag)
@@ -68,15 +68,25 @@ const labels = () => ({
   none: t('No data', 'Sans données'),
   pending: t('Next check pending', 'Prochain relevé en attente'),
 })
+// Date formatting and chart boundaries use the visitor's device time zone.
 const fmt = (s, options) =>
-  new Date(s * 1000).toLocaleString(fr ? 'fr-CA' : 'en-US', {
-    timeZone: 'UTC',
-    ...options,
-  })
+  new Date(s * 1000).toLocaleString(fr ? 'fr-CA' : 'en-US', options)
 const date = (s) => fmt(s, { month: 'short', day: 'numeric' })
-const time = (s) =>
-  fmt(s, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-const stamp = (s) => date(s) + ' · ' + time(s) + ' UTC'
+const time = (s, zone = true) =>
+  fmt(s, {
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: zone ? 'short' : undefined,
+  })
+const stamp = (s) => date(s) + ' · ' + time(s)
+function localRange(from, to) {
+  const a = new Date(from * 1000),
+    b = new Date(to * 1000)
+  if (a.toDateString() !== b.toDateString())
+    return stamp(from) + ' – ' + stamp(to)
+  const changed = a.getTimezoneOffset() !== b.getTimezoneOffset()
+  return date(from) + ' · ' + time(from, changed) + ' – ' + time(to)
+}
 const now = () => Math.floor(Date.now() / 1000)
 let dark = matchMedia('(prefers-color-scheme:dark)').matches
 function mode() {
@@ -151,15 +161,12 @@ function graph(i, clock) {
   function show(j, visible = true) {
     hide()
     const bin = bins[j]
-    const when =
-      date(bin.from) +
-      (range <= 7 ? ' · ' + time(bin.from) + ' – ' + time(bin.to) : '') +
-      ' UTC'
+    const when = range <= 7 ? localRange(bin.from, bin.to) : date(bin.from)
     const status =
       bin.code === 'pending'
         ? t('Awaiting first check', 'En attente du premier relevé')
         : windowInBar(i, bin, clock)
-          ? labels().m + ' · ' + time(start) + ' – ' + time(end) + ' UTC'
+          ? labels().m + ' · ' + localRange(start, end)
           : labels()[bin.code]
     const lastCheck =
       bin.code === 'pending' &&
@@ -281,7 +288,7 @@ function historyList(clock) {
   $('since').textContent = rows.length
     ? t('Monitoring since ', 'Suivi depuis le ') +
       fmt(rows[0][0], { month: 'long', day: 'numeric', year: 'numeric' }) +
-      t(' · Times in UTC', ' · Heures en UTC')
+      t(' · All times local', ' · Heure locale')
     : ''
 }
 function maintenanceNotice(clock) {
@@ -315,11 +322,7 @@ function maintenanceNotice(clock) {
   notice.replaceChildren(
     icon('clock'),
     group,
-    elem(
-      'span',
-      'window',
-      date(start) + ' · ' + time(start) + ' – ' + time(end) + ' UTC',
-    ),
+    elem('span', 'window', localRange(start, end)),
   )
 }
 function render() {
@@ -451,12 +454,16 @@ async function update(manual = false) {
     busy = false
     $('refresh').removeAttribute('aria-busy')
     const clock = now()
+    const local = new Date(clock * 1000)
     const key = [
       rows.at(-1)?.[0],
       nowState(rows, clock),
       failed,
       phase(clock),
-      Math.floor(clock / 3600),
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
+      local.toDateString(),
+      local.getHours(),
+      local.getTimezoneOffset(),
       rows.findIndex(([at]) => at > clock - range * day),
       rows.findLastIndex(([at]) => at <= clock),
     ].join(':')

@@ -736,7 +736,9 @@ footer a:hover {
   font-size: 13px;
   font-weight: 550;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  min-width: min(255px, 42%);
+  text-align: right;
+  text-wrap: balance;
 }
 .row .state[data-state='m'] {
   max-width: 148px;
@@ -753,7 +755,7 @@ footer a:hover {
   #maintenance .window {
     grid-column: 2;
     margin-left: 0;
-    white-space: normal;
+    text-align: left;
   }
   #maintenance strong {
     font-size: 14px;

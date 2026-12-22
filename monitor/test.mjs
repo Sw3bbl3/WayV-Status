@@ -123,7 +123,7 @@ test('only catalog reads may use POST, no user data or email', async () => {
   assert.equal(reads, 1)
 })
 test('14:00 to 14:05 shows a pending bar, keeps the latest status and records no extra check', () => {
-  const hour = Date.UTC(2026, 11, 22, 14) / 1000
+  const hour = new Date(2026, 11, 22, 14).getTime() / 1000
   const rows = [[hour - 240, 'opdou']]
   for (const sec of [0, 1, 299]) {
     const bins = series(rows, hour + sec, 1, 0)
@@ -138,7 +138,7 @@ test('14:00 to 14:05 shows a pending bar, keeps the latest status and records no
   assert.equal(uptime(rows, hour + 300, 1, 0).fraction, 0.5)
 })
 test('only the open interval is pending, across all ranges', () => {
-  const midnight = Date.UTC(2026, 11, 22) / 1000
+  const midnight = new Date(2026, 11, 22).getTime() / 1000
   for (const range of [1, 7, 30, 90]) {
     const bins = series([[midnight - 1, 'ooooo']], midnight, range, 1)
     assert.equal(bins.at(-1).code, 'pending')
@@ -165,7 +165,7 @@ test('sampled uptime ignores unobserved and unknown periods and follows range an
   assert.equal(uptime([[clock, 'ddddd']], clock, 1, 1).fraction, 0)
 })
 test('stale or missing checks cannot carry a status into a new hour', () => {
-  const hour = Date.UTC(2026, 11, 22, 14) / 1000
+  const hour = new Date(2026, 11, 22, 14).getTime() / 1000
   for (const rows of [[], [[hour - 3600, 'ooooo']], [[hour - 30, 'uoooo']]]) {
     assert.equal(series(rows, hour, 1, 0).at(-1).code, 'u')
   }
@@ -203,4 +203,51 @@ test('maintenance marks only overlapping operational bars and never changes hist
   assert(!windowInBar(3, { from: start - 3600, to: start, code: 'o' }, end))
   assert.deepEqual(incidents(rows, end), [])
   assert.equal(uptime(rows, end, 1, 3).fraction, 1)
+})
+test('local dates and six-hour intervals start at local midnight', () => {
+  const midnight = new Date(2026, 11, 22).getTime() / 1000
+  const rows = [
+    [midnight - 1, 'doooo'],
+    [midnight, 'ooooo'],
+  ]
+  for (const range of [1, 7, 30, 90]) {
+    const bins = series(rows, midnight + 60, range, 0)
+    assert.equal(bins.at(-1).from, midnight)
+    assert.equal(bins.at(-2).to, midnight)
+    assert.equal(bins.at(-2).code, 'd')
+    assert.equal(bins.at(-1).code, 'o')
+  }
+})
+test('Toronto local days follow daylight saving changes and distinguish repeated hours', () => {
+  const original = process.env.TZ
+  try {
+    process.env.TZ = 'America/Toronto'
+    for (const [month, date, length] of [
+      [2, 8, 23],
+      [10, 1, 25],
+    ]) {
+      const noon = new Date(2026, month, date, 12).getTime() / 1000
+      const bin = series([], noon, 30, 0).at(-1)
+      assert.equal(bin.to - bin.from, length * 3600)
+      assert.equal(new Date(bin.from * 1000).getHours(), 0)
+      assert.equal(new Date(bin.to * 1000).getHours(), 0)
+    }
+    const second = Date.parse('2026-11-01T01:10:00-05:00') / 1000
+    const bins = series(
+      [
+        [second - 3600, 'doooo'],
+        [second, 'ooooo'],
+      ],
+      second,
+      1,
+      0,
+    )
+    assert.equal(bins.at(-2).code, 'd')
+    assert.equal(bins.at(-1).code, 'o')
+    assert.equal(new Date(bins.at(-2).from * 1000).getHours(), 1)
+    assert.equal(new Date(bins.at(-1).from * 1000).getHours(), 1)
+  } finally {
+    if (original === undefined) delete process.env.TZ
+    else process.env.TZ = original
+  }
 })

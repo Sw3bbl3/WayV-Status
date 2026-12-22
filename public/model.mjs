@@ -53,16 +53,37 @@ export function incidents(rows, now) {
 
 export function series(rows, now, range, index) {
   const count = range === 1 ? 24 : range === 7 ? 28 : range
-  const step = (day * range) / count
-  const start = Math.floor(now / step) * step - (count - 1) * step
+  const local = new Date(now * 1000)
+  // Elapsed hours keep both 1 AMs when clocks fall back. Longer bars
+  // follow calendar boundaries, even on 23- and 25-hour local days.
+  const hour = now - local.getMinutes() * 60 - local.getSeconds()
+  const stepHours = range === 7 ? 6 : 24
+  function boundary(offset) {
+    if (range === 1) return hour + offset * 3600
+    const hours =
+      (Math.floor(local.getHours() / stepHours) + offset) * stepHours
+    return (
+      new Date(
+        local.getFullYear(),
+        local.getMonth(),
+        local.getDate(),
+        hours,
+      ).getTime() / 1000
+    )
+  }
   const bins = Array.from({ length: count }, (_, i) => ({
-    from: start + i * step,
-    to: start + (i + 1) * step,
+    from: boundary(i - count + 1),
+    to: boundary(i - count + 2),
     values: '',
   }))
+  // Observations are validated in ascending order. Bins can vary in length.
+  let cursor = 0
   for (const [time, states] of rows) {
-    const bucket = bins[Math.floor((time - start) / step)]
-    if (bucket) bucket.values += states[index]
+    if (time < bins[0].from) continue
+    if (time > now) break
+    while (cursor < count && time >= bins[cursor].to) cursor++
+    if (cursor === count) break
+    bins[cursor].values += states[index]
   }
   // The current period may have just opened. Never write a carry-over to history.
   const open = nowState(rows, now)[index] === 'u' ? 'u' : 'pending'
