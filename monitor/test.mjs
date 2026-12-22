@@ -170,3 +170,37 @@ test('stale or missing checks cannot carry a status into a new hour', () => {
     assert.equal(series(rows, hour, 1, 0).at(-1).code, 'u')
   }
 })
+import {
+  start,
+  end,
+  phase,
+  displayCode,
+  windowInBar,
+} from '../public/maintenance.mjs'
+test('two-hour maintenance applies only to healthy Developer Portal checks', () => {
+  assert.equal(end - start, 7200)
+  assert.equal(phase(start - 1), 'scheduled')
+  assert.equal(phase(start), 'active')
+  assert.equal(phase(end - 1), 'active')
+  assert.equal(phase(end), 'ended')
+  for (const i of [0, 1, 2, 3, 4]) {
+    assert.equal(displayCode(i, 'o', start), i === 3 ? 'm' : 'o')
+    for (const c of 'pdu') assert.equal(displayCode(i, c, start), c)
+    assert.equal(displayCode(i, 'o', end), 'o')
+  }
+})
+test('maintenance marks only overlapping operational bars and never changes history', () => {
+  const rows = [
+    [start, 'ooooo'],
+    [end - 1, 'ooooo'],
+  ]
+  const bins = series(rows, end, 1, 3)
+  assert.equal(bins.filter((b) => windowInBar(3, b, end)).length, 2)
+  for (const code of ['d', 'p', 'u', 'pending', 'none']) {
+    assert(!windowInBar(3, { from: start, to: end, code }, end))
+  }
+  assert(!windowInBar(3, { from: end, to: end + 3600, code: 'o' }, end))
+  assert(!windowInBar(3, { from: start - 3600, to: start, code: 'o' }, end))
+  assert.deepEqual(incidents(rows, end), [])
+  assert.equal(uptime(rows, end, 1, 3).fraction, 1)
+})

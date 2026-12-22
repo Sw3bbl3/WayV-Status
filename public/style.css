@@ -702,3 +702,63 @@ footer a:hover {
     font-size: 11px;
   }
 }
+[data-state='m'],
+#maintenance {
+  --tint: #3578ed;
+  --tone: #174ea6;
+}
+[data-mode='dark'] [data-state='m'],
+[data-mode='dark'] #maintenance {
+  --tint: #75afff;
+  --tone: #a6caff;
+}
+#maintenance:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 18px;
+  padding: 18px 24px;
+  background: color-mix(in srgb, var(--tint) 6%, var(--surface));
+  border-color: color-mix(in srgb, var(--tint) 25%, var(--surface));
+  color: var(--tone);
+}
+#maintenance strong {
+  font-size: 15px;
+  font-weight: 600;
+}
+#maintenance p {
+  font-size: 13px;
+  margin-top: 3px;
+  color: var(--muted);
+}
+#maintenance .window {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.row .state[data-state='m'] {
+  max-width: 148px;
+  line-height: 1.3;
+}
+@media (max-width: 760px) {
+  #maintenance:not([hidden]) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: start;
+    gap: 8px 10px;
+    padding: 16px;
+  }
+  #maintenance .window {
+    grid-column: 2;
+    margin-left: 0;
+    white-space: normal;
+  }
+  #maintenance strong {
+    font-size: 14px;
+  }
+  .row .state[data-state='m'] {
+    max-width: 108px;
+  }
+}

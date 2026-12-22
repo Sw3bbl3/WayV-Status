@@ -1,4 +1,11 @@
 import {
+  start,
+  end,
+  phase,
+  displayCode,
+  windowInBar,
+} from './maintenance.mjs?v=3'
+import {
   day,
   valid,
   nowState,
@@ -57,6 +64,7 @@ const labels = () => ({
   p: t('Disruption', 'Perturbation'),
   d: t('Unavailable', 'Indisponible'),
   u: t('Unknown', 'Inconnu'),
+  m: t('Scheduled maintenance', 'Maintenance planifiée'),
   none: t('No data', 'Sans données'),
   pending: t('Next check pending', 'Prochain relevé en attente'),
 })
@@ -125,8 +133,9 @@ function graph(i, clock) {
     names()[i] + t(' availability history', ' historique de disponibilité'),
   )
   const ticks = bins.map((bin) => {
-    const b = elem('b', bin.code)
-    b.dataset.state = bin.code
+    const code = windowInBar(i, bin, clock) ? 'm' : bin.code
+    const b = elem('b', code)
+    b.dataset.state = code
     b.setAttribute('aria-hidden', 'true')
     graph.append(b)
     return b
@@ -149,7 +158,9 @@ function graph(i, clock) {
     const status =
       bin.code === 'pending'
         ? t('Awaiting first check', 'En attente du premier relevé')
-        : labels()[bin.code]
+        : windowInBar(i, bin, clock)
+          ? labels().m + ' · ' + time(start) + ' – ' + time(end) + ' UTC'
+          : labels()[bin.code]
     const lastCheck =
       bin.code === 'pending' &&
       rows.length &&
@@ -273,6 +284,44 @@ function historyList(clock) {
       t(' · Times in UTC', ' · Heures en UTC')
     : ''
 }
+function maintenanceNotice(clock) {
+  const notice = $('maintenance')
+  notice.hidden = phase(clock) === 'ended'
+  if (notice.hidden) {
+    notice.replaceChildren()
+    return
+  }
+  const active = phase(clock) === 'active'
+  const group = elem('div')
+  group.append(
+    elem(
+      'strong',
+      '',
+      names()[3] +
+        ' · ' +
+        (active
+          ? t('Maintenance in progress', 'Maintenance en cours')
+          : labels().m),
+    ),
+    elem(
+      'p',
+      '',
+      t(
+        'Scheduled checks of the portal and sign-in page. No downtime is expected.',
+        'Vérification du portail et de la page de connexion. Aucune interruption prévue.',
+      ),
+    ),
+  )
+  notice.replaceChildren(
+    icon('clock'),
+    group,
+    elem(
+      'span',
+      'window',
+      date(start) + ' · ' + time(start) + ' – ' + time(end) + ' UTC',
+    ),
+  )
+}
 function render() {
   const clock = now()
   const states = failed ? 'uuuuu' : nowState(rows, clock)
@@ -304,6 +353,7 @@ function render() {
       )
   $('refresh').title = t('Refresh status', 'Actualiser')
   $('refresh').setAttribute('aria-label', $('refresh').title)
+  maintenanceNotice(clock)
   $('services').textContent = 'Services'
   $('ranges').setAttribute('aria-label', t('History period', 'Période'))
   $('ranges').replaceChildren(
@@ -338,15 +388,15 @@ function render() {
       identity.append(document.createTextNode(name), uptimeLabel(i, clock))
       label.append(badge, identity)
       row.dataset.state = states[i]
-      row.append(
-        label,
-        graph(i, clock),
-        elem('span', 'state', labels()[states[i]]),
-      )
+      const code = displayCode(i, states[i], clock)
+      const status = elem('span', 'state', labels()[code])
+      status.dataset.state = code
+      row.append(label, graph(i, clock), status)
       return row
     }),
   )
   const keys = ['o', 'p', 'd']
+  if ($('list').querySelector('[data-state=m]')) keys.push('m')
   if ($('list').querySelector('b.pending')) keys.push('pending')
   if ($('list').querySelector('b.u')) keys.push('u')
   if ($('list').querySelector('b.none')) keys.push('none')
@@ -405,6 +455,7 @@ async function update(manual = false) {
       rows.at(-1)?.[0],
       nowState(rows, clock),
       failed,
+      phase(clock),
       Math.floor(clock / 3600),
       rows.findIndex(([at]) => at > clock - range * day),
       rows.findLastIndex(([at]) => at <= clock),
@@ -415,6 +466,10 @@ async function update(manual = false) {
 }
 $('refresh').onclick = () => update(true)
 mode()
+for (const edge of [start, end]) {
+  const ms = edge * 1000 - Date.now()
+  if (ms > 0 && ms < 2147483647) setTimeout(render, ms + 50)
+}
 update()
 setInterval(() => {
   if (!document.hidden) update()

@@ -1,0 +1,19 @@
+name: Developer Portal maintenance
+on: workflow_dispatch
+permissions:
+  contents: read
+  actions: write # Dispatch the existing status workflow if scheduled checks run late.
+concurrency: portal-maintenance
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 132
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify public portal and sign-in resources every five minutes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node monitor/portal-check.mjs
