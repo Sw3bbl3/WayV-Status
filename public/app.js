@@ -267,7 +267,11 @@ function render() {
       b.setAttribute('aria-pressed', days === range)
       b.setAttribute(
         'aria-label',
-        days === 1 ? t('24 hours', '24 heures') : days + t(' days', ' jours'),
+        b.textContent +
+          ' · ' +
+          (days === 1
+            ? t('24 hours', '24 heures')
+            : days + t(' days', ' jours')),
       )
       b.onclick = () => {
         range = days

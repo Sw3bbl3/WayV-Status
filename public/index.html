@@ -51,7 +51,9 @@
       <section id="hero" class="hero" data-state="u">
         <div class="wave" aria-hidden="true"></div>
         <div id="signal" aria-hidden="true"></div>
-        <h1 id="summary" role="status">Checking service status…</h1>
+        <h1 id="summary" aria-live="polite" aria-atomic="true">
+          Checking service status…
+        </h1>
         <div class="time">
           <span id="updated"></span
           ><button type="button" id="refresh" aria-label="Refresh status">
