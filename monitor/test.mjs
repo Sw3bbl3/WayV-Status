@@ -4,6 +4,7 @@ import {
   append,
   incidents,
   series,
+  uptime,
   nowState,
   worst,
   gap,
@@ -120,4 +121,52 @@ test('only catalog reads may use POST, no user data or email', async () => {
   )
   assert.equal(states, 'uuuuu')
   assert.equal(reads, 1)
+})
+test('14:00 to 14:05 shows a pending bar, keeps the latest status and records no extra check', () => {
+  const hour = Date.UTC(2026, 11, 22, 14) / 1000
+  const rows = [[hour - 240, 'opdou']]
+  for (const sec of [0, 1, 299]) {
+    const bins = series(rows, hour + sec, 1, 0)
+    assert.equal(bins.at(-1).code, 'pending')
+    assert.equal(bins.at(-1).values, '')
+    assert.equal(bins.at(-2).code, 'o')
+    assert.equal(nowState(rows, hour + sec), 'opdou')
+    assert.equal(uptime(rows, hour + sec, 1, 0).total, 1)
+  }
+  rows.push([hour + 300, 'doooo'])
+  assert.equal(series(rows, hour + 300, 1, 0).at(-1).code, 'd')
+  assert.equal(uptime(rows, hour + 300, 1, 0).fraction, 0.5)
+})
+test('only the open interval is pending, across all ranges', () => {
+  const midnight = Date.UTC(2026, 11, 22) / 1000
+  for (const range of [1, 7, 30, 90]) {
+    const bins = series([[midnight - 1, 'ooooo']], midnight, range, 1)
+    assert.equal(bins.at(-1).code, 'pending')
+    assert.equal(bins.at(-2).code, 'o')
+    assert.equal(bins.at(-3).code, 'none')
+  }
+})
+test('sampled uptime ignores unobserved and unknown periods and follows range and service', () => {
+  const rows = [
+    [clock - 2 * day, 'doooo'],
+    [clock - 600, 'uoooo'],
+    [clock - 400, 'poooo'],
+    [clock - 200, 'ooooo'],
+    [clock, 'ooooo'],
+  ]
+  assert.deepEqual(uptime(rows, clock, 1, 0), {
+    up: 2,
+    total: 3,
+    fraction: 2 / 3,
+  })
+  assert.equal(uptime(rows, clock, 7, 0).fraction, 0.5)
+  assert.equal(uptime(rows, clock, 1, 1).fraction, 1)
+  assert.equal(uptime([[clock, 'uuuuu']], clock, 1, 1).fraction, null)
+  assert.equal(uptime([[clock, 'ddddd']], clock, 1, 1).fraction, 0)
+})
+test('stale or missing checks cannot carry a status into a new hour', () => {
+  const hour = Date.UTC(2026, 11, 22, 14) / 1000
+  for (const rows of [[], [[hour - 3600, 'ooooo']], [[hour - 30, 'uoooo']]]) {
+    assert.equal(series(rows, hour, 1, 0).at(-1).code, 'u')
+  }
 })

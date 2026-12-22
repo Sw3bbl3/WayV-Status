@@ -1,4 +1,12 @@
-import { day, valid, nowState, worst, series, incidents } from './model.mjs'
+import {
+  day,
+  valid,
+  nowState,
+  worst,
+  series,
+  incidents,
+  uptime,
+} from './model.mjs?v=2'
 const $ = (id) => document.getElementById(id)
 const elem = (tag, cls = '', text = '') => {
   const e = document.createElement(tag)
@@ -50,6 +58,7 @@ const labels = () => ({
   d: t('Unavailable', 'Indisponible'),
   u: t('Unknown', 'Inconnu'),
   none: t('No data', 'Sans données'),
+  pending: t('Next check pending', 'Prochain relevé en attente'),
 })
 const fmt = (s, options) =>
   new Date(s * 1000).toLocaleString(fr ? 'fr-CA' : 'en-US', {
@@ -79,6 +88,28 @@ $('lang').onclick = () => {
   params.set('lang', fr ? 'fr' : 'en')
   history.replaceState(null, '', '?' + params)
   render()
+}
+function uptimeLabel(i, clock) {
+  const { up, total, fraction } = uptime(rows, clock, range, i)
+  const value =
+    fraction === null
+      ? '—'
+      : new Intl.NumberFormat(fr ? 'fr-CA' : 'en-US', {
+          style: 'percent',
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+          roundingMode: 'floor',
+        }).format(fraction)
+  const tag = elem(
+    'span',
+    'uptime',
+    t(value + ' uptime', 'Disponibilité ' + value),
+  )
+  tag.title = t(
+    up + ' of ' + total + ' checks fully operational',
+    up + ' relevés opérationnels sur ' + total,
+  )
+  return tag
 }
 function graph(i, clock) {
   const bins = series(rows, clock, range, i),
@@ -115,8 +146,21 @@ function graph(i, clock) {
       date(bin.from) +
       (range <= 7 ? ' · ' + time(bin.from) + ' – ' + time(bin.to) : '') +
       ' UTC'
-    const status = labels()[bin.code]
-    pointer.setAttribute('aria-valuetext', when + ', ' + status)
+    const status =
+      bin.code === 'pending'
+        ? t('Awaiting first check', 'En attente du premier relevé')
+        : labels()[bin.code]
+    const lastCheck =
+      bin.code === 'pending' &&
+      rows.length &&
+      !failed &&
+      nowState(rows, clock)[i] !== 'u'
+        ? labels()[rows.at(-1)[1][i]] + ' · ' + stamp(rows.at(-1)[0])
+        : ''
+    pointer.setAttribute(
+      'aria-valuetext',
+      [when, status, lastCheck].filter(Boolean).join(', '),
+    )
     if (!visible) return
     hit = ticks[j]
     hit.classList.add('hit')
@@ -124,6 +168,7 @@ function graph(i, clock) {
       elem('strong', '', status),
       document.createTextNode(when),
     )
+    if (lastCheck) tip.append(elem('div', '', lastCheck))
     tip.classList.add('open')
     const box = graph.getBoundingClientRect()
     const x = box.left + ((j + 0.5) * box.width) / bins.length
@@ -289,7 +334,9 @@ function render() {
         label = elem('div', 'name'),
         badge = elem('span', 'icon')
       badge.append(icon(['site', 'id', 'early', 'dev', 'devices'][i]))
-      label.append(badge, document.createTextNode(name))
+      const identity = elem('div', 'identity')
+      identity.append(document.createTextNode(name), uptimeLabel(i, clock))
+      label.append(badge, identity)
       row.dataset.state = states[i]
       row.append(
         label,
@@ -299,14 +346,22 @@ function render() {
       return row
     }),
   )
+  const keys = ['o', 'p', 'd']
+  if ($('list').querySelector('b.pending')) keys.push('pending')
+  if ($('list').querySelector('b.u')) keys.push('u')
+  if ($('list').querySelector('b.none')) keys.push('none')
   $('legend').replaceChildren(
-    ...['o', 'p', 'd', 'none'].map((k) => {
+    ...keys.map((k) => {
       const entry = elem('span'),
         dot = elem('i', k)
       dot.dataset.state = k
       entry.append(dot, document.createTextNode(labels()[k]))
       return entry
     }),
+  )
+  $('method').textContent = t(
+    'Uptime is the share of checks that were fully operational. Unknown results are excluded.',
+    'La disponibilité correspond à la part des relevés entièrement opérationnels. Les résultats inconnus sont exclus.',
   )
   $('history').textContent = t('Incident history', 'Historique des incidents')
   $('filter').setAttribute(
@@ -345,11 +400,14 @@ async function update(manual = false) {
   } finally {
     busy = false
     $('refresh').removeAttribute('aria-busy')
+    const clock = now()
     const key = [
       rows.at(-1)?.[0],
-      nowState(rows, now()),
+      nowState(rows, clock),
       failed,
-      Math.floor(now() / 3600),
+      Math.floor(clock / 3600),
+      rows.findIndex(([at]) => at > clock - range * day),
+      rows.findLastIndex(([at]) => at <= clock),
     ].join(':')
     if (key !== previous || manual) render()
     previous = key

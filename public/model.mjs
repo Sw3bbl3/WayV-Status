@@ -64,5 +64,22 @@ export function series(rows, now, range, index) {
     const bucket = bins[Math.floor((time - start) / step)]
     if (bucket) bucket.values += states[index]
   }
-  return bins.map((b) => ({ ...b, code: b.values ? worst(b.values) : 'none' }))
+  // The current period may have just opened. Never write a carry-over to history.
+  const open = nowState(rows, now)[index] === 'u' ? 'u' : 'pending'
+  return bins.map((b, i) => ({
+    ...b,
+    code: b.values ? worst(b.values) : i === count - 1 ? open : 'none',
+  }))
+}
+
+// Sampled availability uses the requested rolling window, not the number of bars.
+export function uptime(rows, now, range, index) {
+  let total = 0,
+    up = 0
+  for (const [at, codes] of rows) {
+    if (at <= now - range * day || at > now || codes[index] === 'u') continue
+    total++
+    if (codes[index] === 'o') up++
+  }
+  return { up, total, fraction: total ? up / total : null }
 }
