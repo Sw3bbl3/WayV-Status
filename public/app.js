@@ -1,3 +1,4 @@
+import { merge, readSamples } from './feed.mjs?v=5'
 import {
   start,
   end,
@@ -175,9 +176,16 @@ function graph(i, clock) {
       nowState(rows, clock)[i] !== 'u'
         ? labels()[rows.at(-1)[1][i]] + ' · ' + stamp(rows.at(-1)[0])
         : ''
+    const count = bin.values.length
+    const samples = count
+      ? t(
+          count + (count === 1 ? ' check' : ' checks'),
+          count + (count === 1 ? ' relevé' : ' relevés'),
+        )
+      : ''
     pointer.setAttribute(
       'aria-valuetext',
-      [when, status, lastCheck].filter(Boolean).join(', '),
+      [when, status, samples, lastCheck].filter(Boolean).join(', '),
     )
     if (!visible) return
     hit = ticks[j]
@@ -186,6 +194,7 @@ function graph(i, clock) {
       elem('strong', '', status),
       document.createTextNode(when),
     )
+    if (samples) tip.append(elem('div', '', samples))
     if (lastCheck) tip.append(elem('div', '', lastCheck))
     tip.classList.add('open')
     const box = graph.getBoundingClientRect()
@@ -438,15 +447,24 @@ async function update(manual = false) {
   busy = true
   if (manual) $('refresh').setAttribute('aria-busy', 'true')
   try {
-    const res = await fetch('checks.json?m=' + Math.floor(now() / 60), {
-      cache: 'no-store',
-      credentials: 'omit',
-      signal: AbortSignal.timeout(10000),
-    })
-    if (!res.ok) throw Error()
-    const data = await res.json()
-    if (!valid(data) || data.at(-1)[0] > now() + 300) throw Error()
-    if (!rows.length || data.at(-1)[0] >= rows.at(-1)[0]) rows = data
+    const timestamp = now()
+    const feeds = [
+      fetch('checks.json?m=' + Math.floor(timestamp / 60), {
+        cache: 'no-store',
+        credentials: 'omit',
+        signal: AbortSignal.timeout(8000),
+      }).then((res) => (res.ok ? res.json() : [])),
+    ]
+    const config = document.querySelector('meta[name="status-feed"]')
+    if (config) {
+      // Recheck a short overlap so a delayed request cannot leave a hole.
+      const since = Math.max(0, (rows.at(-1)?.[0] || 0) - 3600)
+      feeds.push(readSamples(config.dataset.origin, config.content, since))
+    }
+    const sources = await Promise.all(feeds.map((p) => p.catch(() => [])))
+    const incoming = merge(now(), ...sources)
+    if (!valid(incoming)) throw Error()
+    rows = merge(now(), rows, incoming)
     failed = false
   } catch {
     failed = true
@@ -456,6 +474,7 @@ async function update(manual = false) {
     const clock = now()
     const local = new Date(clock * 1000)
     const key = [
+      rows.length,
       rows.at(-1)?.[0],
       nowState(rows, clock),
       failed,

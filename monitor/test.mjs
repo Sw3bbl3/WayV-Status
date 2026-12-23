@@ -251,3 +251,77 @@ test('Toronto local days follow daylight saving changes and distinguish repeated
     else process.env.TZ = original
   }
 })
+import { merge, readSamples } from '../public/feed.mjs'
+test('independent checks populate hours without double-counting the snapshot', () => {
+  const samples = Array.from({ length: 24 * 6 }, (_, i) => [
+    clock - (143 - i) * 600,
+    'ooooo',
+  ])
+  const merged = merge(
+    clock,
+    samples.filter((_, i) => i % 36 === 35),
+    samples,
+  )
+  assert.deepEqual(merged, samples)
+  assert.equal(uptime(merged, clock, 1, 3).total, 144)
+  assert.equal(
+    series(merged, clock, 1, 3).filter((b) => b.values.length).length,
+    24,
+  )
+  assert.equal(
+    series(
+      merge(
+        clock,
+        samples.filter((_, i) => i % 36 === 35),
+        [],
+      ),
+      clock,
+      1,
+      3,
+    ).filter((b) => b.values.length).length,
+    4,
+  )
+})
+test('a missing, bad or future data feed cannot displace the working one', () => {
+  const samples = [[clock, 'ooooo']]
+  assert.deepEqual(
+    merge(
+      clock,
+      [],
+      [[clock - 92 * day, 'doooo']],
+      samples,
+      [[clock + 601, 'ppppp']],
+      [[clock, 'xxx']],
+    ),
+    samples,
+  )
+})
+test('public history reads use only a publishable key and a fixed read-only endpoint', async () => {
+  let calls = 0
+  const request = async (url, init) => {
+    calls++
+    assert.equal(
+      url,
+      'https://example.supabase.co/rest/v1/rpc/wayv_status_history?since_epoch=123',
+    )
+    assert.equal(init.credentials, 'omit')
+    assert.equal(init.redirect, 'error')
+    return Response.json([[clock, 'ooooo']])
+  }
+  assert.deepEqual(
+    await readSamples(
+      'https://example.supabase.co',
+      'sb_publishable_demo',
+      123,
+      request,
+    ),
+    [[clock, 'ooooo']],
+  )
+  await assert.rejects(
+    readSamples('https://example.supabase.co', 'private', 123, request),
+  )
+  await assert.rejects(
+    readSamples('https://example.com', 'sb_publishable_demo', 123, request),
+  )
+  assert.equal(calls, 1)
+})
